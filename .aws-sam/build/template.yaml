@@ -1,7 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
 Description: photo-upload
-Transform:
-- AWS::Serverless-2016-10-31
 Resources:
   RecordPhotoBucket:
     Type: AWS::S3::Bucket
@@ -20,6 +19,14 @@ Resources:
           ExposedHeaders:
           - ETag
           MaxAge: 3000
+  ApiGateway:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: Prod
+      Cors:
+        AllowMethods: '''OPTIONS,POST,GET,PUT'''
+        AllowHeaders: '''*'''
+        AllowOrigin: '''http://localhost:5173'''
   GenerateUploadUrlFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -32,21 +39,23 @@ Resources:
         Variables:
           BUCKET_NAME:
             Ref: RecordPhotoBucket
+          TABLE_NAME:
+            Ref: PhotoRecordsTable
       Policies:
       - S3CrudPolicy:
           BucketName:
             Ref: RecordPhotoBucket
+      - DynamoDBWritePolicy:
+          TableName:
+            Ref: PhotoRecordsTable
       Events:
         UploadUrlApi:
           Type: Api
           Properties:
+            RestApiId:
+              Ref: ApiGateway
             Path: /generate-upload-url
             Method: POST
-        UploadUrlOptions:
-          Type: Api
-          Properties:
-            Path: /generate-upload-url
-            Method: OPTIONS
     Metadata:
       SamResourceId: GenerateUploadUrlFunction
   ListPhotosFunction:
@@ -61,33 +70,41 @@ Resources:
         Variables:
           BUCKET_NAME:
             Ref: RecordPhotoBucket
+          TABLE_NAME:
+            Ref: PhotoRecordsTable
       Policies:
       - S3ReadPolicy:
           BucketName:
             Ref: RecordPhotoBucket
+      - DynamoDBReadPolicy:
+          TableName:
+            Ref: PhotoRecordsTable
       Events:
         ListPhotosApi:
           Type: Api
           Properties:
+            RestApiId:
+              Ref: ApiGateway
             Path: /list-images
             Method: GET
-          Cors:
-            AllowMethods: '''GET,OPTIONS'''
-            AllowHeaders: '''*'''
-            AllowOrigin: '''http://localhost:5173'''
-        ListPhotosOptions:
-          Type: Api
-          Properties:
-            Path: /list-images
-            Method: OPTIONS
     Metadata:
       SamResourceId: ListPhotosFunction
+  PhotoRecordsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      AttributeDefinitions:
+      - AttributeName: photoID
+        AttributeType: S
+      KeySchema:
+      - AttributeName: photoID
+        KeyType: HASH
+      BillingMode: PAY_PER_REQUEST
 Outputs:
   GenerateUploadUrlEndpoint:
     Description: API Gateway endpoint for generating S3 pre-signed upload URLs
     Value:
-      Fn::Sub: https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/generate-upload-url
+      Fn::Sub: https://${ApiGateway}.execute-api.${AWS::Region}.amazonaws.com/Prod/generate-upload-url
   ListPhotosEndpoint:
     Description: API Gateway endpoint for generating S3 pre-signed download URLs
     Value:
-      Fn::Sub: https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/list-images
+      Fn::Sub: https://${ApiGateway}.execute-api.${AWS::Region}.amazonaws.com/Prod/list-images

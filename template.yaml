@@ -1,23 +1,106 @@
-# This is the SAM template that represents the architecture of your serverless application
-# https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-template-basics.html
+# # This is the SAM template that represents the architecture of your serverless application
+# # https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-template-basics.html
 
-# The AWSTemplateFormatVersion identifies the capabilities of the template
-# https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/format-version-structure.html
+# # The AWSTemplateFormatVersion identifies the capabilities of the template
+# # https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/format-version-structure.html
+# AWSTemplateFormatVersion: 2010-09-09
+# Description: >-
+#   photo-upload
+
+# # Transform section specifies one or more macros that AWS CloudFormation uses to process your template
+# # https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/transform-section-structure.html
+# Transform:
+#   - AWS::Serverless-2016-10-31
+
+# # Resources declares the AWS resources that you want to include in the stack
+# # https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/resources-section-structure.html
+# Resources:
+#   # Each Lambda function is defined by properties:
+#   # https://github.com/awslabs/serverless-application-model/blob/master/versions/2016-10-31.md#awsserverlessfunction
+
+#   RecordPhotoBucket:
+#     Type: AWS::S3::Bucket
+#     Properties:
+#       BucketName: 54vv-record-photos
+#       CorsConfiguration:
+#         CorsRules:
+#           - AllowedOrigins:
+#               - http://localhost:5173
+#             AllowedMethods:
+#               - PUT
+#               - GET
+#               - HEAD
+#             AllowedHeaders:
+#               - "*"
+#             ExposedHeaders:
+#               - ETag
+#             MaxAge: 3000
+
+#   GenerateUploadUrlFunction:
+#     Type: AWS::Serverless::Function
+#     Properties:
+#       Handler: generateUploadURL.lambdaHandler
+#       CodeUri: src/handlers/
+#       Runtime: nodejs22.x
+#       Architectures: [x86_64]
+#       Environment:
+#         Variables:
+#           BUCKET_NAME: !Ref RecordPhotoBucket
+#           TABLE_NAME: !Ref PhotoRecordsTable
+#       Policies:
+#         - S3CrudPolicy:
+#             BucketName: !Ref RecordPhotoBucket
+#         - DynamoDBWritePolicy:
+#             TableName: !Ref PhotoRecordsTable 
+#       Events:
+#         UploadUrlApi:
+#           Type: Api
+#           Properties:
+#             Path: /generate-upload-url
+#             Method: POST
+#         UploadUrlOptions:
+#           Type: Api
+#           Properties:
+#             Path: /generate-upload-url
+#             Method: OPTIONS
+
+#   ListPhotosFunction:
+#     Type: AWS::Serverless::Function
+#     Properties:
+#       Handler: listPhotos.lambdaHandler
+#       CodeUri: src/handlers/
+#       Runtime: nodejs22.x
+#       Architectures: [x86_64]
+#       Environment:
+#         Variables:
+#           BUCKET_NAME: !Ref RecordPhotoBucket
+#           TABLE_NAME: !Ref PhotoRecordsTable
+#       Policies:
+#         - S3ReadPolicy:
+#             BucketName: !Ref RecordPhotoBucket
+#         - DynamoDBReadPolicy:
+#             TableName: !Ref PhotoRecordsTable
+#       Events:
+#         ListPhotosApi:
+#           Type: Api
+#           Properties:
+#             Path: /list-images
+#             Method: GET
+#           Cors:
+#             AllowMethods: "'GET,OPTIONS'"
+#             AllowHeaders: "'*'"
+#             AllowOrigin: "'http://localhost:5173'"
+#         ListPhotosOptions:
+#           Type: Api
+#           Properties:
+#             Path: /list-images
+#             Method: OPTIONS
+
 AWSTemplateFormatVersion: 2010-09-09
-Description: >-
-  photo-upload
+Transform: AWS::Serverless-2016-10-31
+Description: photo-upload
 
-# Transform section specifies one or more macros that AWS CloudFormation uses to process your template
-# https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/transform-section-structure.html
-Transform:
-  - AWS::Serverless-2016-10-31
-
-# Resources declares the AWS resources that you want to include in the stack
-# https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/resources-section-structure.html
 Resources:
-  # Each Lambda function is defined by properties:
-  # https://github.com/awslabs/serverless-application-model/blob/master/versions/2016-10-31.md#awsserverlessfunction
-
   RecordPhotoBucket:
     Type: AWS::S3::Bucket
     Properties:
@@ -36,6 +119,15 @@ Resources:
               - ETag
             MaxAge: 3000
 
+  ApiGateway:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: Prod
+      Cors:
+        AllowMethods: "'OPTIONS,POST,GET,PUT'"
+        AllowHeaders: "'*'"
+        AllowOrigin: "'http://localhost:5173'"
+
   GenerateUploadUrlFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -46,20 +138,25 @@ Resources:
       Environment:
         Variables:
           BUCKET_NAME: !Ref RecordPhotoBucket
+          TABLE_NAME: !Ref PhotoRecordsTable
       Policies:
         - S3CrudPolicy:
             BucketName: !Ref RecordPhotoBucket
+        - DynamoDBWritePolicy:
+            TableName: !Ref PhotoRecordsTable
       Events:
         UploadUrlApi:
           Type: Api
           Properties:
+            RestApiId: !Ref ApiGateway
             Path: /generate-upload-url
             Method: POST
-        UploadUrlOptions:
-          Type: Api
-          Properties:
-            Path: /generate-upload-url
-            Method: OPTIONS
+        # UploadUrlOptions:
+        #   Type: Api
+        #   Properties:
+        #     RestApiId: !Ref ApiGateway
+        #     Path: /generate-upload-url
+        #     Method: OPTIONS
 
   ListPhotosFunction:
     Type: AWS::Serverless::Function
@@ -71,30 +168,42 @@ Resources:
       Environment:
         Variables:
           BUCKET_NAME: !Ref RecordPhotoBucket
+          TABLE_NAME: !Ref PhotoRecordsTable
       Policies:
         - S3ReadPolicy:
             BucketName: !Ref RecordPhotoBucket
+        - DynamoDBReadPolicy:
+            TableName: !Ref PhotoRecordsTable
       Events:
         ListPhotosApi:
           Type: Api
           Properties:
+            RestApiId: !Ref ApiGateway
             Path: /list-images
             Method: GET
-          Cors:
-            AllowMethods: "'GET,OPTIONS'"
-            AllowHeaders: "'*'"
-            AllowOrigin: "'http://localhost:5173'"
-        ListPhotosOptions:
-          Type: Api
-          Properties:
-            Path: /list-images
-            Method: OPTIONS
+        # ListPhotosOptions:
+        #   Type: Api
+        #   Properties:
+        #     RestApiId: !Ref ApiGateway
+        #     Path: /list-images
+        #     Method: OPTIONS
 
+  PhotoRecordsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      AttributeDefinitions:
+        - AttributeName: photoID
+          AttributeType: S
+      KeySchema:
+        - AttributeName: photoID
+          KeyType: HASH
+      BillingMode: PAY_PER_REQUEST
+      
 Outputs:
   GenerateUploadUrlEndpoint:
     Description: "API Gateway endpoint for generating S3 pre-signed upload URLs"
-    Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/generate-upload-url"
+    Value: !Sub "https://${ApiGateway}.execute-api.${AWS::Region}.amazonaws.com/Prod/generate-upload-url"
 
   ListPhotosEndpoint:
     Description: "API Gateway endpoint for generating S3 pre-signed download URLs"
-    Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/list-images"
+    Value: !Sub "https://${ApiGateway}.execute-api.${AWS::Region}.amazonaws.com/Prod/list-images"
